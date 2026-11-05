@@ -18,7 +18,15 @@
 
 %{
   root: "~/Development",
-  owners: ["kipcole9", "elixir-localize", "elixir-unicode", "elixir-image", "elixir-tempo", "ex-money"],
+  owners: [
+    "kipcole9",
+    "elixir-localize",
+    "elixir-unicode",
+    "elixir-image",
+    "elixir-tempo",
+    "ex-money",
+    "elixir-cldr"
+  ],
   groups: [
     %{
       name: "Unicode",
@@ -51,6 +59,11 @@
       blurb: "Currency arithmetic, formatting, persistence and tax"
     },
     %{
+      name: "CLDR",
+      dir: "cldr",
+      blurb: "The ex_cldr family: CLDR data and formatting, in maintenance and superseded by Localize"
+    },
+    %{
       name: "Other",
       dir: ".",
       blurb: "Repositories that do not belong to a project",
@@ -64,7 +77,12 @@
   # here. timetable was renamed to agenda; image_models holds model files;
   # localize_research_probe is a scratch project; ortex and ical are forks
   # whose origins are under our organisations, so :owners keeps them.
+  # cldr_html2 and cldr_html3 are second and third clones of cldr_html.
   exclude: [
+    "cldr/cldr_html2",
+    "cldr/cldr_html3",
+    "cldr/cldr_overview",
+    "cldr/elixir-cldr",
     "tempo/timetable",
     "image/image_models",
     "localize/localize_research_probe",
