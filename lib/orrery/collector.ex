@@ -545,9 +545,10 @@ defmodule Orrery.Collector do
     "v#{version}" in tags
   end
 
-  # Whether the clone needs pulling, and the strongest reason it does: origin's
-  # HEAD missing from local history beats a count from the last fetch, which
-  # beats hex knowing a release the clone has no tag for.
+  # Whether the clone needs pulling, and the strongest reason it does: the
+  # tip of the tracked branch on origin missing from local history beats a
+  # count from the last fetch, which beats hex knowing a release the clone
+  # has no tag for.
   defp pull(repo) do
     git = repo.git || %{}
     behind = Map.get(git, :behind_upstream)
@@ -555,7 +556,7 @@ defmodule Orrery.Collector do
     reason =
       cond do
         repo.remote != nil and repo.remote.behind ->
-          "origin has commits this clone does not"
+          "#{remote_name(repo.remote)} has commits this clone does not"
 
         is_integer(behind) and behind > 0 ->
           "#{behind} commit(s) behind #{upstream_name(git)} as of the last fetch"
@@ -580,6 +581,9 @@ defmodule Orrery.Collector do
 
   defp upstream_name(%{default_branch: branch}) when is_binary(branch), do: "origin/" <> branch
   defp upstream_name(_git), do: "upstream"
+
+  defp remote_name(%{branch: branch}) when is_binary(branch), do: "origin/" <> branch
+  defp remote_name(_remote), do: "origin"
 
   # Only libraries are looked up on hex; a playground or an application is
   # never published, and asking would only spend rate limit.

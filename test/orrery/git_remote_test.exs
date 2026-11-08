@@ -45,9 +45,32 @@ defmodule Orrery.GitRemoteTest do
   end
 
   test "a clone that has everything is not behind", %{clone: clone} do
-    assert %{head: head, behind: false} = Git.remote_state(clone)
+    assert %{head: head, branch: "main", behind: false} = Git.remote_state(clone)
     assert byte_size(head) == 40
     assert Git.info(clone).behind_upstream == 0
+  end
+
+  # cldr_messages, 2026-11-08: origin's default branch was still `master`,
+  # two stale commits off `main`, while the clone tracked an up-to-date
+  # `main`. Asking origin for HEAD said the clone was behind forever.
+  test "a stale default branch on origin does not put a clone on main behind", %{
+    upstream: upstream,
+    clone: clone
+  } do
+    git!(upstream, ["checkout", "-q", "-b", "master"])
+    commit!(upstream, "stale")
+    git!(upstream, ["symbolic-ref", "HEAD", "refs/heads/master"])
+
+    assert %{branch: "main", behind: false} = Git.remote_state(clone)
+
+    git!(upstream, ["checkout", "-q", "main"])
+    commit!(upstream, "two")
+    assert %{branch: "main", behind: true} = Git.remote_state(clone)
+  end
+
+  test "a branch tracking nothing on origin is compared with origin's HEAD", %{clone: clone} do
+    git!(clone, ["checkout", "-q", "-b", "topic"])
+    assert %{branch: nil, behind: false} = Git.remote_state(clone)
   end
 
   test "origin moving on is noticed before a fetch, and counted after one", %{

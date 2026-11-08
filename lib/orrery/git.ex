@@ -235,7 +235,14 @@ defmodule Orrery.Git do
   end
 
   @doc """
-  Asks `origin` for its HEAD and says whether this clone has it.
+  Asks `origin` for the tip of the branch this clone tracks and says whether
+  the clone has it.
+
+  The branch asked about is the current branch's upstream on `origin`
+  (`origin/main` for a clone on `main`), and origin's HEAD when the branch
+  tracks nothing there. Asking about the tracked branch rather than HEAD
+  matters where origin's default branch is still `master` while the work is
+  on `main`: the stale `master` would otherwise keep the clone "behind".
 
   This is the one command here that touches the network. It is read-only:
   `git ls-remote` fetches nothing and changes nothing in the clone.
@@ -246,27 +253,45 @@ defmodule Orrery.Git do
 
   ### Returns
 
-  * `%{head: sha, behind: boolean}` — `behind` is `true` when origin's HEAD
-    is not an ancestor of the local HEAD, including when the clone has never
-    fetched it.
+  * `%{head: sha, branch: branch, behind: boolean}` — `branch` is the
+    branch asked about, or `nil` for origin's HEAD, and `behind` is `true`
+    when that tip is not an ancestor of the local HEAD, including when the
+    clone has never fetched it.
 
   * `nil` when there is no `origin` or it could not be reached.
 
   """
-  @spec remote_state(Path.t()) :: %{head: String.t(), behind: boolean()} | nil
+  @spec remote_state(Path.t()) ::
+          %{head: String.t(), branch: String.t() | nil, behind: boolean()} | nil
   def remote_state(path) do
+    branch = tracked_branch(path)
+    ref = if is_nil(branch), do: "HEAD", else: "refs/heads/#{branch}"
+
     case one(
            path,
-           ~w[-c core.askPass=true -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=15 ls-remote --quiet origin HEAD]
+           ~w[-c core.askPass=true -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=15 ls-remote --quiet origin] ++
+             [ref]
          ) do
       nil ->
         nil
 
       line ->
         case String.split(line, ~r/\s+/, parts: 2) do
-          [sha | _] when byte_size(sha) == 40 -> %{head: sha, behind: not ancestor?(path, sha)}
-          _ -> nil
+          [sha | _] when byte_size(sha) == 40 ->
+            %{head: sha, branch: branch, behind: not ancestor?(path, sha)}
+
+          _ ->
+            nil
         end
+    end
+  end
+
+  # The branch on origin that the current branch tracks, or nil when it
+  # tracks nothing, tracks another remote, or HEAD is detached.
+  defp tracked_branch(path) do
+    case one(path, ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"]) do
+      "origin/" <> branch -> branch
+      _other -> nil
     end
   end
 
