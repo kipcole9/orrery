@@ -85,6 +85,7 @@ defmodule Orrery.StubCollector do
       repo_url: nil,
       issue_summary: nil,
       missing_releases: [],
+      untagged_releases: [],
       pull: %{
         needed: false,
         reason: nil,

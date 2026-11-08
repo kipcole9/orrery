@@ -137,8 +137,21 @@ defmodule Orrery.GitHub do
          issues: Enum.map(issues, &issue/1),
          prs: Enum.map(prs, &pull_request/1),
          ci: latest_run(owner, repo, meta["default_branch"], cache_dir),
-         release_tags: release_tags(owner, repo, cache_dir)
+         release_tags: release_tags(owner, repo, cache_dir),
+         tags: tags(owner, repo, cache_dir)
        }}
+    end
+  end
+
+  # The names of the repository's newest hundred tags, or nil when they could
+  # not be fetched. A hex version with no tag has nothing to release from.
+  defp tags(owner, repo, cache_dir) do
+    case get_json("/repos/#{owner}/#{repo}/tags?per_page=100", cache_dir) do
+      {:ok, tags} when is_list(tags) ->
+        for %{"name" => name} <- tags, is_binary(name), do: name
+
+      _other ->
+        nil
     end
   end
 

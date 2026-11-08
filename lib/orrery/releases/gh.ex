@@ -304,7 +304,7 @@ defmodule Orrery.Releases.Gh do
 
   defp section_at(slug, ref, version) do
     with {:ok, changelog} <- file_at(slug, ref, "CHANGELOG.md") do
-      Releases.section(changelog, version)
+      Releases.notes(changelog, version)
     end
   end
 

@@ -12,6 +12,12 @@ defmodule Orrery.Releases do
   `## [v2.1.1] — 2026-10-28`, `## [1.4.3] - 2026-10-01`, `## v0.3.0 (2026-07-01)`,
   `## [1.0.0-rc.7] — July 28th, 2026` and the rest.
 
+  `notes/2` turns that section into the body of a release, as the releases
+  made by hand were written: a heading that carries a date stays, one that
+  only repeats the title goes, and the ex_cldr family's "This is the
+  changelog for …" paragraph goes, so the body starts at its first `###`
+  heading.
+
   `plan/3` decides which tags become releases, which of them are
   pre-releases, and which one, if any, is marked latest. Reading tags,
   releases and files, and creating releases, is `Orrery.Releases.Gh`'s.
@@ -20,6 +26,14 @@ defmodule Orrery.Releases do
 
   @version ~r/\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?/
   @version_tag ~r/^v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)$/
+
+  # A heading carries a date when it names a year: 2026-10-28, (2026-07-01),
+  # February 9th, 2026. A version's own numbers never run to four digits.
+  @year ~r/\b(?:19|20)\d\d\b/
+
+  # The paragraph every ex_cldr changelog section opens with, which repeats
+  # the heading and points at the tags page.
+  @boilerplate "This is the changelog for "
 
   @typedoc "A release to create for one tag."
   @type release :: %{
@@ -83,6 +97,76 @@ defmodule Orrery.Releases do
 
   defp heading_for?(_line, _version) do
     false
+  end
+
+  @doc """
+  The release notes for one version: its changelog section, as a release
+  body.
+
+  The section's heading stays when it carries a date, as
+  `## [v2.1.1] — 2026-10-28` does, and goes when it only repeats the
+  release's title, as `## Cldr_Dates_Times v2.25.8` does. A paragraph
+  beginning "This is the changelog for", with which every ex_cldr section
+  opens, goes too.
+
+  ### Arguments
+
+  * `changelog` is the text of a `CHANGELOG.md`.
+
+  * `version` is a version without its `v`, such as `"2.1.1"`.
+
+  ### Returns
+
+  * `{:ok, notes}`, the section with those lines removed and blank lines
+    trimmed from both ends, or
+
+  * `{:error, :no_section}` when no `##` heading names the version.
+
+  ### Examples
+
+      iex> changelog = "## [v2.1.1] — 2026-10-28\\n\\n### Fixed\\n\\n* A fix.\\n\\n## [v2.1.0] — 2026-10-27\\n"
+      iex> Orrery.Releases.notes(changelog, "2.1.1")
+      {:ok, "## [v2.1.1] — 2026-10-28\\n\\n### Fixed\\n\\n* A fix."}
+
+      iex> changelog = "## Cldr Numbers v2.38.4\\n\\nThis is the changelog for Cldr v2.38.4 released on November 8th, 2026.  For older changelogs please consult the release tag on [GitHub](https://github.com/elixir-cldr/cldr_numbers/tags)\\n\\n### Bug Fixes\\n\\n* A fix.\\n"
+      iex> Orrery.Releases.notes(changelog, "2.38.4")
+      {:ok, "### Bug Fixes\\n\\n* A fix."}
+
+      iex> Orrery.Releases.notes("## [Unreleased]\\n", "2.1.1")
+      {:error, :no_section}
+
+  """
+  @spec notes(String.t(), String.t()) :: {:ok, String.t()} | {:error, :no_section}
+  def notes(changelog, version) when is_binary(changelog) and is_binary(version) do
+    with {:ok, section} <- section(changelog, version) do
+      [heading | body] = String.split(section, "\n")
+
+      notes =
+        body
+        |> without_boilerplate()
+        |> with_heading(heading)
+        |> Enum.join("\n")
+        |> String.trim()
+
+      {:ok, notes}
+    end
+  end
+
+  defp with_heading(body, heading) do
+    if Regex.match?(@year, heading) do
+      [heading | body]
+    else
+      body
+    end
+  end
+
+  # Drops the boilerplate paragraph: from a line that opens with it to the
+  # blank line that ends it.
+  defp without_boilerplate(lines) do
+    case Enum.split_while(lines, &(not String.starts_with?(&1, @boilerplate))) do
+      {_lines, []} -> lines
+      {before, paragraph} -> before ++ Enum.drop_while(paragraph, &(String.trim(&1) != ""))
+    end
   end
 
   @doc """

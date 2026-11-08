@@ -77,10 +77,13 @@
   # here. timetable was renamed to agenda; image_models holds model files;
   # localize_research_probe is a scratch project; ortex and ical are forks
   # whose origins are under our organisations, so :owners keeps them.
-  # cldr_html2 and cldr_html3 are second and third clones of cldr_html.
+  # cldr_html2 and cldr_html3 are second and third clones of cldr_html;
+  # cldr_territories and cldr_languages are other people's libraries.
   exclude: [
     "cldr/cldr_html2",
     "cldr/cldr_html3",
+    "cldr/cldr_territories",
+    "cldr/cldr_languages",
     "cldr/cldr_overview",
     "cldr/elixir-cldr",
     "tempo/timetable",

@@ -438,7 +438,8 @@ defmodule Orrery.Collector do
       owner: owner_repo && elem(owner_repo, 0),
       repo_url: owner_repo && "https://github.com/#{elem(owner_repo, 0)}/#{elem(owner_repo, 1)}",
       issue_summary: issue_summary(github),
-      missing_releases: missing_releases(hex, github)
+      missing_releases: missing_releases(hex, github),
+      untagged_releases: untagged_releases(hex, github)
     }
 
     Map.put(base, :pull, pull(base))
@@ -448,8 +449,10 @@ defmodule Orrery.Collector do
   The recent hex releases that have no GitHub release.
 
   Only hex's two newest releases are checked, each against the tag
-  `v<version>`. Nothing is reported when the package is not on hex or
-  GitHub's releases could not be fetched.
+  `v<version>`. A version whose tag is not on GitHub at all is left to
+  `untagged_releases/2`, since a release can only be made from a tag.
+  Nothing is reported when the package is not on hex or GitHub's releases
+  could not be fetched.
 
   ### Arguments
 
@@ -460,14 +463,16 @@ defmodule Orrery.Collector do
 
   ### Returns
 
-  * The versions without a release, newest first; `[]` when none is missing
-    or the question could not be asked.
+  * The tagged versions without a release, newest first; `[]` when none is
+    missing or the question could not be asked.
 
   ### Examples
 
       iex> hex = %{published: true, recent: ["1.2.0", "1.1.0"]}
       iex> Orrery.Collector.missing_releases(hex, %{release_tags: ["v1.1.0", "v1.0.0"]})
       ["1.2.0"]
+      iex> Orrery.Collector.missing_releases(hex, %{release_tags: ["v1.1.0"], tags: ["v1.1.0"]})
+      []
       iex> Orrery.Collector.missing_releases(hex, %{release_tags: nil})
       []
       iex> Orrery.Collector.missing_releases(%{published: false, recent: []}, %{release_tags: []})
@@ -477,13 +482,67 @@ defmodule Orrery.Collector do
 
   """
   @spec missing_releases(map() | nil, map() | nil) :: [String.t()]
-  def missing_releases(%{published: true, recent: recent}, %{release_tags: tags})
-      when is_list(recent) and is_list(tags) do
-    Enum.reject(recent, &("v#{&1}" in tags))
+  def missing_releases(%{published: true, recent: recent}, %{release_tags: released} = github)
+      when is_list(recent) and is_list(released) do
+    tags = Map.get(github, :tags)
+    Enum.reject(recent, &("v#{&1}" in released or not tagged?(&1, tags)))
   end
 
   def missing_releases(_hex, _github) do
     []
+  end
+
+  @doc """
+  The recent hex releases that have no tag on GitHub.
+
+  Only hex's two newest releases are checked. Such a version cannot be given
+  a GitHub release until its commit is tagged, so it is reported apart from
+  `missing_releases/2`. Nothing is reported when the package is not on hex
+  or GitHub's tags could not be fetched.
+
+  ### Arguments
+
+  * `hex` is the package's hex state from `Orrery.Hex.fetch/2`, or `nil`.
+
+  * `github` is the repository's GitHub state from `Orrery.GitHub.fetch/3`,
+    or `nil`.
+
+  ### Returns
+
+  * The versions without a `v<version>` tag, newest first; `[]` when every
+    version is tagged or the question could not be asked.
+
+  ### Examples
+
+      iex> hex = %{published: true, recent: ["1.1.2", "1.1.0"]}
+      iex> Orrery.Collector.untagged_releases(hex, %{tags: ["v1.1.3", "v1.1.0"]})
+      ["1.1.2"]
+      iex> Orrery.Collector.untagged_releases(hex, %{tags: nil})
+      []
+      iex> Orrery.Collector.untagged_releases(hex, %{release_tags: []})
+      []
+      iex> Orrery.Collector.untagged_releases(hex, nil)
+      []
+
+  """
+  @spec untagged_releases(map() | nil, map() | nil) :: [String.t()]
+  def untagged_releases(%{published: true, recent: recent}, %{tags: tags})
+      when is_list(recent) and is_list(tags) do
+    Enum.reject(recent, &tagged?(&1, tags))
+  end
+
+  def untagged_releases(_hex, _github) do
+    []
+  end
+
+  # Whether a version has its tag; a version is taken as tagged when the
+  # tags could not be fetched, so an unanswered question hides nothing.
+  defp tagged?(_version, nil) do
+    true
+  end
+
+  defp tagged?(version, tags) do
+    "v#{version}" in tags
   end
 
   # Whether the clone needs pulling, and the strongest reason it does: origin's
@@ -929,6 +988,12 @@ defmodule Orrery.Collector do
         :warn,
         "release",
         "#{versions(repo.missing_releases)} on hex but not released on GitHub"
+      ),
+      flag(
+        releases? and repo.untagged_releases != [],
+        :warn,
+        "release",
+        "#{versions(repo.untagged_releases)} on hex but not tagged on GitHub — tag the release commit and push the tag"
       ),
       flag(repo.hex_error != nil, :info, "hex", repo.hex_error),
       ci_flag(repo),
