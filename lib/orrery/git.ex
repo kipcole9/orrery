@@ -6,6 +6,13 @@ defmodule Orrery.Git do
   Everything here is read-only. No command fetches, checks out or writes.
   """
 
+  # How a mix.exs names its application: a literal atom (`app: :image`), or
+  # an expression on a module attribute (`app: @app_name`,
+  # `app: String.to_atom(@app_name)`) whose value is an atom or a string.
+  @mix_app_literal ~r/\bapp:\s*:([a-z0-9_]+)/
+  @mix_app_attribute ~r/\bapp:[^,\n]*@([a-z_][a-z0-9_]*)/
+  @mix_attribute_value ~r/^\s*@([a-z_][a-z0-9_]*)\s+(?::|")([a-z0-9_]+)"?\s*$/m
+
   @doc """
   Returns a map describing the repository at `path`, or `nil` if it is not a
   git working tree.
@@ -43,7 +50,26 @@ defmodule Orrery.Git do
   Most of these repositories are Elixir, but the Localize family also has
   Erlang, Gleam and LFE ports, and a couple of repositories are web projects.
   Each build file names the version in its own way.
+
+  A `mix.exs` may name its application as a literal atom or through a module
+  attribute (`app: @app_name`, `app: String.to_atom(@app_name)`); both are
+  read, since without the name the package is never looked up on hex.
+
+  ### Arguments
+
+  * `path` is the repository directory.
+
+  ### Returns
+
+  * A map with `:kind` (`"elixir"`, `"gleam"`, `"erlang"`, `"lfe"`, `"node"`
+    or `nil`), `:app` and `:version`, each `nil` when it cannot be read.
+
   """
+  @spec project(Path.t()) :: %{
+          kind: String.t() | nil,
+          app: String.t() | nil,
+          version: String.t() | nil
+        }
   def project(path) do
     mix(path) || gleam(path) || erlang(path) || node_package(path) ||
       %{kind: nil, app: nil, version: nil}
@@ -53,7 +79,7 @@ defmodule Orrery.Git do
     with {:ok, source} <- read(path, "mix.exs") do
       %{
         kind: "elixir",
-        app: captured(source, ~r/app:\s*:([a-z0-9_]+)/),
+        app: mix_app(source),
         version:
           captured(source, ~r/@version\s+"([^"]+)"/) ||
             captured(source, ~r/version:\s*"(\d[^"]*)"/)
@@ -61,6 +87,28 @@ defmodule Orrery.Git do
     else
       _ -> nil
     end
+  end
+
+  defp mix_app(source) do
+    captured(source, @mix_app_literal) || mix_app_from_attribute(source)
+  end
+
+  defp mix_app_from_attribute(source) do
+    case captured(source, @mix_app_attribute) do
+      nil -> nil
+      attribute -> attribute_value(source, attribute)
+    end
+  end
+
+  # The value of a module attribute defined as an atom or a string.
+  defp attribute_value(source, attribute) do
+    @mix_attribute_value
+    |> Regex.scan(source)
+    |> Enum.find_value(fn [_match, name, value] ->
+      if name == attribute do
+        value
+      end
+    end)
   end
 
   defp gleam(path) do
