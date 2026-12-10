@@ -101,6 +101,48 @@ defmodule OrreryWeb.OrreryControllerTest do
     assert body =~ ~s("root":"/stub")
   end
 
+  # A `#` in a data URI starts its fragment, so an unescaped one cuts the SVG
+  # off at the first colour and the browser shows no icon.
+  test "the icon of both pages is a data URI with every hash escaped" do
+    json =
+      Orrery.StubCollector.report()
+      |> JSON.encode!()
+      |> IO.iodata_to_binary()
+
+    index =
+      Phoenix.Template.render_to_string(OrreryWeb.OrreryHTML, "index", "html", %{
+        data: json,
+        status: %{ready: true, refreshing: false, next_refresh_at: nil, last_error: nil},
+        mode: :static,
+        csrf_token: nil
+      })
+
+    waiting =
+      Phoenix.Template.render_to_string(OrreryWeb.OrreryHTML, "waiting", "html", %{
+        status: %{ready: false, refreshing: true, last_error: nil}
+      })
+
+    for body <- [index, waiting] do
+      assert [_match, href] = Regex.run(~r/<link\s+rel="icon"\s+href="([^"]+)"/, body)
+      assert String.starts_with?(href, "data:image/svg+xml,")
+      assert href =~ "fill=%22%23fab219%22"
+      refute href =~ "#"
+    end
+  end
+
+  test "GET /favicon.ico and /favicon.svg serve the icon", %{conn: conn} do
+    icon = get(conn, "/favicon.ico")
+
+    # An ICO file opens with a reserved word of zero and the type 1.
+    assert <<0, 0, 1, 0, _rest::binary>> = response(icon, 200)
+
+    svg = get(conn, "/favicon.svg")
+
+    assert response(svg, 200) =~ "<svg"
+    assert [content_type] = get_resp_header(svg, "content-type")
+    assert content_type =~ "image/svg+xml"
+  end
+
   test "report data is escaped so it cannot close the script element" do
     json = ~s|{"title":"</script><img src=x onerror=alert(1)>"}|
 
