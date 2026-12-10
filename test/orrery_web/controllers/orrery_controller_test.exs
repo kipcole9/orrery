@@ -123,11 +123,43 @@ defmodule OrreryWeb.OrreryControllerTest do
       })
 
     for body <- [index, waiting] do
-      assert [_match, href] = Regex.run(~r/<link\s+rel="icon"\s+href="([^"]+)"/, body)
+      assert [_match, href] = Regex.run(~r/type="image\/svg\+xml"\s+href="([^"]+)"/, body)
       assert String.starts_with?(href, "data:image/svg+xml,")
       assert href =~ "fill=%22%23fab219%22"
       refute href =~ "#"
     end
+  end
+
+  # Safari before 26 cannot use an SVG icon, and a page that declares any icon
+  # gets no /favicon.ico fallback, so the served pages name the ICO themselves.
+  test "the served pages link favicon.ico and the standalone page does not", %{conn: conn} do
+    ensure_report()
+    ico_link = ~s(<link rel="icon" href="/favicon.ico" sizes="32x32")
+
+    served = html_response(get(conn, ~p"/"), 200)
+    assert served =~ ico_link
+
+    waiting =
+      Phoenix.Template.render_to_string(OrreryWeb.OrreryHTML, "waiting", "html", %{
+        status: %{ready: false, refreshing: true, last_error: nil}
+      })
+
+    assert waiting =~ ico_link
+
+    json =
+      Orrery.StubCollector.report()
+      |> JSON.encode!()
+      |> IO.iodata_to_binary()
+
+    standalone =
+      Phoenix.Template.render_to_string(OrreryWeb.OrreryHTML, "index", "html", %{
+        data: json,
+        status: %{ready: true, refreshing: false, next_refresh_at: nil, last_error: nil},
+        mode: :static,
+        csrf_token: nil
+      })
+
+    refute standalone =~ "/favicon.ico"
   end
 
   test "GET /favicon.ico and /favicon.svg serve the icon", %{conn: conn} do
