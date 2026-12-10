@@ -26,4 +26,4 @@ config :phoenix,
 config :orrery, Orrery.Store,
   collect_on_start: false,
   collector: Orrery.StubCollector,
-  data_dir: Path.join(System.tmp_dir!(), "dashboard-test-#{System.pid()}")
+  data_dir: Path.join(System.tmp_dir!(), "orrery-test-#{System.pid()}")
