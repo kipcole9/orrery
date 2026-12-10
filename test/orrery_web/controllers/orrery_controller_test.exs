@@ -134,7 +134,7 @@ defmodule OrreryWeb.OrreryControllerTest do
   # gets no /favicon.ico fallback, so the served pages name the ICO themselves.
   test "the served pages link favicon.ico and the standalone page does not", %{conn: conn} do
     ensure_report()
-    ico_link = ~s(<link rel="icon" href="/favicon.ico" sizes="32x32")
+    ico_link = ~s(<link rel="icon" href="/favicon.ico?v=2" sizes="32x32")
 
     served = html_response(get(conn, ~p"/"), 200)
     assert served =~ ico_link
