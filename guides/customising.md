@@ -51,7 +51,7 @@ The registry is `priv/projects.exs`, an Elixir map evaluated at collection time 
 
 * `root` is the directory everything is relative to; `~` is expanded.
 
-* Each entry in `groups` is a **project** (the page calls them projects; the key keeps its historical name). `dir` is a directory under `root`, and every git working tree directly inside it is a repository of that project. Cloning a new repository into the directory is all it takes to add it.
+* Each entry in `groups` is a **project** (the page calls them projects; the key keeps its historical name). `dir` is a directory under `root`, and every git working tree directly inside it is a repository of that project. Cloning a new repository into the directory is all it takes to add it. A `dir` that is itself a git working tree is a project of one repository, and nothing inside it is searched.
 
 * A project with a `repos` list covers exactly those paths (relative to `root`) instead of scanning its directory. Use this for a catch-all project like "Other".
 

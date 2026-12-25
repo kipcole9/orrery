@@ -4,7 +4,8 @@
 # dashboard shows one table per project. Every git working tree inside the
 # directory is picked up automatically, so a new repository appears on the
 # dashboard as soon as it is cloned into the right place — nothing here needs
-# editing for that.
+# editing for that. A directory that is itself a working tree is a project of
+# one repository (text).
 #
 # To add a project, add an entry to :groups (the key keeps its old name so the
 # report format is unchanged). To pin a project to an explicit set of

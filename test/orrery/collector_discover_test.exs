@@ -72,6 +72,47 @@ defmodule Orrery.CollectorDiscoverTest do
     assert [%{path: "theirs"}] = result.omitted
   end
 
+  test "a group directory that is itself a working tree is a project of one repository" do
+    root = root([{"solo", "https://github.com/us/solo.git"}, {"family/member", nil}])
+
+    # A clone inside the repository, as a git dependency would be, is not a
+    # repository of the project.
+    nested = Path.join([root, "solo", "deps", "vendored"])
+    File.mkdir_p!(nested)
+    {_, 0} = System.cmd("git", ["init", "-q", nested])
+
+    registry = %{
+      root: root,
+      groups: [%{name: "Solo", dir: "solo"}, %{name: "Family", dir: "family"}],
+      exclude: [],
+      owners: ["us"]
+    }
+
+    assert %{groups: [solo, family], omitted: []} = Orrery.Collector.discover(registry)
+    assert solo.paths == [Path.join(root, "solo")]
+    assert family.paths == [Path.join([root, "family", "member"])]
+  end
+
+  test "a one-repository project honours :exclude and :owners" do
+    root = root([{"solo", "https://github.com/them/solo.git"}])
+    registry = %{root: root, groups: [%{name: "Solo", dir: "solo"}], exclude: []}
+
+    foreign = Orrery.Collector.discover(Map.put(registry, :owners, ["us"]))
+    assert foreign.groups == []
+    assert [%{path: "solo", name: "solo"}] = foreign.omitted
+
+    excluded = Orrery.Collector.discover(%{registry | exclude: ["solo"]})
+    assert excluded.groups == []
+    assert excluded.omitted == []
+  end
+
+  test "a root under version control still has its clones found" do
+    root = root([{"ours", nil}])
+    {_, 0} = System.cmd("git", ["init", "-q", root])
+
+    assert names(discover(root, %{})) == ["ours"]
+  end
+
   test "a full run reports the owner-filtered clones under omitted" do
     root =
       root([

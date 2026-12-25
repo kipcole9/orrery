@@ -6,7 +6,8 @@ defmodule Orrery.Projects do
   The registry is an Elixir map evaluated from a file, `priv/projects.exs` by
   default. Each group names a directory under the root; every git working tree
   inside it is picked up automatically, so adding a project means cloning it
-  into the right place. A group may instead pin an explicit `:repos` list, and
+  into the right place. A group directory that is itself a working tree is a
+  project of one repository. A group may instead pin an explicit `:repos` list, and
   `:exclude` removes repositories by their path relative to the root. An
   `:owners` list names the GitHub users and organisations whose repositories
   belong on the dashboard: a clone whose remote is under any other owner is

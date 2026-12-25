@@ -9,7 +9,8 @@ defmodule Orrery.Collector do
 
   A repository is any directory inside a group directory that is a git working
   tree. Adding a project therefore means cloning it into the right group — no
-  edit to the registry is needed. `:exclude` removes one by its path relative
+  edit to the registry is needed. A group directory that is itself a working
+  tree is a project of one repository. `:exclude` removes one by its path relative
   to the root, and `:owners` keeps only the clones whose GitHub remote belongs
   to one of the listed users or organisations. A clone with no remote cannot
   belong to anyone else, so `:owners` leaves it alone.
@@ -35,22 +36,9 @@ defmodule Orrery.Collector do
         dir = Path.join(root, group.dir)
 
         repos =
-          case group[:repos] do
-            nil ->
-              dir
-              |> Path.join("*")
-              |> Path.wildcard()
-              |> Enum.filter(&git_repo?/1)
-              |> Enum.sort()
-
-            names ->
-              names
-              |> Enum.map(&Path.join(root, &1))
-              |> Enum.filter(&git_repo?/1)
-          end
-
-        repos =
-          Enum.reject(repos, fn path ->
+          group
+          |> group_paths(root, dir)
+          |> Enum.reject(fn path ->
             MapSet.member?(excluded, Path.relative_to(path, root))
           end)
 
@@ -69,6 +57,29 @@ defmodule Orrery.Collector do
       |> Enum.map(&Map.delete(&1, :foreign))
 
     %{root: root, groups: groups, omitted: omitted}
+  end
+
+  # The working trees of a group: the ones it names; or the group directory
+  # itself when that is a working tree, which is a project of one repository
+  # (text); or every working tree directly inside the directory. The root is
+  # never taken as the repository, so a root under version control still has
+  # its clones found.
+  defp group_paths(%{repos: names}, root, _dir) when is_list(names) do
+    names
+    |> Enum.map(&Path.join(root, &1))
+    |> Enum.filter(&git_repo?/1)
+  end
+
+  defp group_paths(_group, root, dir) do
+    if Path.expand(dir) != root and git_repo?(dir) do
+      [dir]
+    else
+      dir
+      |> Path.join("*")
+      |> Path.wildcard()
+      |> Enum.filter(&git_repo?/1)
+      |> Enum.sort()
+    end
   end
 
   # With no :owners every clone is kept. Otherwise a clone whose remote is on
